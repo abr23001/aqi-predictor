@@ -1,0 +1,19 @@
+# Data handling
+pandas>=2.2
+numpy>=1.26
+
+# Plots
+matplotlib>=3.8
+
+# Baselines (linear regression, random forest) and scaling
+scikit-learn>=1.5
+
+# Notebooks
+jupyter
+
+# Tests
+pytest
+
+# Deep learning (RNN/LSTM/GRU/seq2seq): pick one in phase 3 and uncomment it
+# torch
+# tensorflow
