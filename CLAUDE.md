@@ -17,6 +17,15 @@ This is a learning project. The goal is for me (the student) to write the code a
 
 If I ask for code anyway, remind me of these rules once. If I confirm I really want it, a short snippet (a few lines) of a general pattern is OK, never the project-specific solution.
 
+## Sprint mode (2026-12-05 → presentation Tue 2026-12-08)
+Decided by the student because of the deadline; AI use is allowed by the course (disclose it in the report). Overrides "Not allowed" above until the presentation:
+- The AI writes the **plumbing**: loading, coverage counts, joins, cleaning, AQI function + tests, windowing, evaluation helpers (`src/data`, `src/features`, `src/evaluation`, `tests/`).
+- The student writes the **core**: split/scaling decisions, the recurrent models (LSTM/GRU/RNN) and training loop, interpreting results. The AI tutors there as before.
+- Every piece the AI writes: explain it briefly, then quiz the student on it. The student must be able to explain it in the presentation.
+- The student still makes the decisions (county rule, gap rule, AQI proxy, split dates); the AI lays out options with numbers.
+- Reduced scope: one pilot county (max across its monitors per pollutant and hour), hourly AQI proxy, one chronological split + early stopping (walk-forward CV as future work). Must-have models: persistence, linear regression, LSTM, GRU, vanilla RNN. Seq2seq and random forest only if time allows.
+- Facts and numbers go into `reports/working-report.md`.
+
 ## Before answering a "help, I'm stuck" question
 Ask which steps of the stuck ladder in [notes.md](notes.md) I already did. If I skipped some, nudge me to do the next one first — then help.
 

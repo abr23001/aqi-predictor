@@ -3,6 +3,20 @@
 Tick boxes as you go (`[ ]` → `[x]`). Work top to bottom; each step should work before you start the next.
 Stuck? Use the stuck ladder in [notes.md](notes.md).
 
+## Sprint plan (presentation: Tue 2026-12-08, online)
+
+Sprint mode is on (see [CLAUDE.md](CLAUDE.md)). Tags: **[AI]** = the AI writes it and explains it, then quizzes you; **[You]** = you write or decide it.
+Facts, numbers, and decisions go into [reports/working-report.md](reports/working-report.md).
+
+| Day | Goal |
+|---|---|
+| Sat 12-05 | 1.1 done; all 20 files downloaded and verified; forecast unit = one county |
+| Sun 12-06 | 1.2 → 1.4: pick the county, build the county-by-hour table, AQI target; Phase 2: windows + persistence baseline |
+| Mon 12-07 | Linear regression; RNN, LSTM, GRU; evaluation table + plots; slides |
+| Tue 12-08 | Presentation |
+
+**Scope cuts (decided 2026-12-05):** one county instead of one site; hourly AQI proxy; one chronological split + early stopping (walk-forward CV → future work). Must-have models: persistence, linear regression, vanilla RNN, LSTM, GRU. Only if time allows: random forest, seq2seq, multi-county training.
+
 ## Phase 0 — Setup
 
 - [x] Create a virtual environment and install packages:
@@ -26,66 +40,74 @@ Stuck? Use the stuck ladder in [notes.md](notes.md).
   - [x] For one site, how many of the 8,784 hours of 2024 have a reading?
 
 ### 1.1b Before moving on
-- [ ] Fix the GMT reasoning in the notebook. `Time Local` is local *standard* time, so it never shifts for daylight saving. The real reason to use GMT: sites span 7 time zones, and GMT puts them all on one clock.
-- [ ] Check "one instrument" directly: count unique `POC` values for the site. No duplicate hours doesn't prove it, because two instruments could cover different months.
-- [ ] Explain where 8,784 comes from in a markdown cell.
-- [ ] Restart the kernel and "Run All" to confirm the notebook works top to bottom.
-- [ ] Add `pyarrow` (Parquet files, faster CSV reading): `pip install -r requirements.txt` again.
-- [ ] Commit your work (`git add`, `git commit`).
+- [x] Fix the GMT reasoning in the notebook. `Time Local` is local *standard* time, so it never shifts for daylight saving. The real reason to use GMT: sites span 7 time zones, and GMT puts them all on one clock.
+- [x] Check "one instrument" directly: count unique `POC` values for the site. No duplicate hours doesn't prove it, because two instruments could cover different months.
+- [x] Explain where 8,784 comes from in a markdown cell.
+- [x] Restart the kernel and "Run All" to confirm the notebook works top to bottom.
+- [x] Add `pyarrow` (Parquet files, faster CSV reading): `pip install -r requirements.txt` again.
+- [x] Commit your work (`git add`, `git commit`).
 
-### 1.2 Pick a pilot site
-- [ ] **Memory plan:** process one file at a time. Load only the columns you need (`usecols`), read `Qualifier` as text (`dtype`), save a small summary, then `del` the DataFrame before the next file. Loading all ten files at once would need ~10 GB.
-- [ ] Download the other pollutant files (81102, 44201, 42602, 42401, 42101) and weather files (TEMP, RH_DP, WIND, PRESS) for **2024 and 2023**, plus `hourly_88101_2023`. That's 20 files, ~0.8 GB zipped. Note each file's URL and download date in a markdown cell, because raw data isn't in git.
-- [ ] Check that your pilot-site candidates have coverage in *both* years.
-- [ ] PM2.5 only: drop Method Codes **236 and 238**. EPA's data advisory says these are uncorrected duplicates of 636/638 (113,846 rows across 30 sites in the 2024 file).
-- [ ] Check `Units of Measure`: there should be one unit per parameter (O3 and CO ppm, NO2 and SO2 ppb, PM µg/m³, temp °F, pressure mbar, wind knots).
-- [ ] Split the weather files by `Parameter Code`: WIND holds both speed (61103) and direction (61104), and RH_DP holds both RH (62201) and dew point (62103).
-- [ ] Count observations by site, pollutant, and hour.
-- [ ] Write down your pilot-site rule first, e.g. "PM2.5 and O3 required, ≥ X% hours each, weather available." Weather is often measured at a *different* site, so decide whether the nearest station is allowed.
-- [ ] Choose one POC per site and parameter (e.g. the one with the most hours). 98 sites have more than one.
-- [ ] Pick one pilot site.
+### 1.2 Pick a pilot county
+Why a county: requiring all six AQI pollutants leaves only 46 sites (2023) / 47 sites (2024) that measure all of them, but 67 / 65 counties have all six *somewhere* in the county (median 5 sites each); 63 have them in both years. Combining sites fills holes; this is the proposal's own mitigation ("add observations from nearby stations").
 
-### 1.3 Build the site-by-hour table
-- [ ] Join pollutant and weather readings for the pilot site on **GMT** hour (code goes in `src/data/`).
-- [ ] Decide what to do with negative readings (valid noise down to −MDL) and Qualifier flags (e.g. IT = wildfire, IH = fireworks). Look up codes in the AQS qualifier table.
-- [ ] Decide how to handle short gaps vs. long outages and write the rule down. At site 1-55-10, a 3-hour fill limit covers 29 of 35 gaps.
-- [ ] Write a data dictionary: column, source file, parameter code, unit.
-- [ ] Save the cleaned table to `data/interim/` as Parquet.
+- [x] Download the other 19 files (5 pollutants + 4 weather files × 2023/2024, plus `hourly_88101_2023`). All 20 verified against EPA's listing (size, row count, header, parameter codes).
+- [ ] **[You]** Note each file's URL and download date in a notebook markdown cell (values in the working report, section 1).
+- [x] **[You]** Memory plan: one file at a time, `usecols`, `dtype`, summarise, `del`.
+- [x] **[AI]** Loader `src/data/load.py`: reads one file with only the needed columns, GMT hour key, drops PM2.5 method codes **236/238** (EPA advisory).
+- [x] **[AI]** Coverage `src/data/coverage.py` (run: `python src/data/coverage.py`, ~2.5 min, peak ~8 GB RAM) → `reports/tables/county_candidates.csv`, `county_thresholds.csv`, `units.csv`. Coverage is counted per monitor, per county, and *jointly* (hours where all six pollutants are present at once).
+- [x] **[You]** Check `reports/tables/units.csv`: one unit per parameter (O3 and CO ppm, NO2 and SO2 ppb, PM µg/m³, temp °F, pressure mbar, wind knots).
+- [x] **[You]** Write the county rule, e.g. "all 6 pollutants; joint coverage ≥ X % in both 2023 and 2024; temperature, RH, wind, pressure available in the county." Pick X from the threshold table.
+- [x] **[You]** Pick the county: **Harris County, TX (Houston)**. Rule and reasons in the working report, section 3.5.
+
+### 1.3 Build the county-by-hour table
+Final rules: [working report 3.8](reports/working-report.md). Validated by four independent reviews (3.7).
+- [x] **[AI]** `src/data/extract_county.py`: all Harris rows from the 20 files → `data/interim/county_48_201_raw.parquet` (1.94 M rows).
+- [x] **[You]** Combine monitors: **max** (matches EPA's official Harris county AQI on 82 % of PM2.5 days).
+- [x] **[You]** Combine weather stations: mean; wind direction as a sin/cos vector mean.
+- [x] **[You]** Negatives stay (EPA: valid data); PM2.5 below −MDL → missing; clip to 0 only inside the AQI function. Harris has no qualifier flags.
+- [x] **[You]** Gaps: per monitor, then county; fill ≤ 3 h by linear interpolation; stuck sensors and one-hour spikes → missing first.
+- [x] **[You]** Level shifts: PM10 from site 1039 only, table starts 2023-03-16; other monitor changes → limitations section.
+- [x] **[AI]** `src/data/build_county.py` → `data/interim/county_48_201_hourly.parquet`: 15,755 hours, 99.5 % complete, 15,175 complete 72-hour windows.
+- [x] **[AI]** Data dictionary (working report 3.9).
 
 ### 1.4 AQI target
-- [ ] Read the EPA AQI technical document (TAD): breakpoints, units, averaging periods, truncation rules. Use the **2024 PM2.5 breakpoints** ("Good" now ends at 9.0, not 12.0).
-- [ ] Decide on true EPA averaging / NowCast or the slides' hourly proxy. EPA says hourly data alone isn't a valid AQI, so if you use the proxy, call it an "hourly AQI proxy" in the report.
-- [ ] Decide the missing-pollutant rule: what is the hourly max if some pollutants are missing?
-- [ ] Write the AQI function in `src/features/`.
-- [ ] Test it in `tests/` against EPA's worked examples.
+- [x] **[AI]** Reference sheet [reports/aqi-reference.md](reports/aqi-reference.md): EPA TAD breakpoints (May 2026 edition, same values as 2024), averaging periods, truncation, NowCast.
+- [x] **[You]** Decide the target: **(b) rolling averages** per EPA averaging period (24 h PM, 8 h O3/CO, 1 h NO2/SO2), **per monitor first, then county max**. It's an "hourly AQI proxy". 2024 PM2.5 breakpoints. Compared against raw hourly and NowCast in working report 3.10.
+- [x] **[You]** Missing-pollutant rule: use the pollutants available if PM2.5 and O3 are both present, otherwise the hour is missing.
+- [ ] **[AI]** AQI function in `src/features/aqi.py`.
+- [ ] **[AI]** Tests in `tests/` against EPA's worked examples.
 
 ## Phase 2 — Windows, split, and the first baseline
 
-- [ ] Add calendar features (hour, weekday, season) from **local** time. GMT hours would shift the daily cycle, e.g. at site 1-55-10 GMT 00:00 is 18:00 local.
-- [ ] Encode wind direction as sin/cos, because 359° and 1° are neighbours.
-- [ ] Pick chronological split dates using 2023 + 2024. Keep all 24 target hours of an example in the same split. Check which seasons land in validation and test. A plain 70/15/15 split of two years puts validation in roughly late May–mid Sep 2024 and test in mid Sep–Dec 2024, so write down whether that's acceptable or whether you'll adjust it.
-- [ ] Fit scaling on training data only.
-- [ ] Build windows: input hours t−47…t, targets t+1…t+24. Windows must stay within one site and must not span outages.
+- [ ] **[AI]** Calendar features (hour, weekday, season) from **local** time. GMT hours would shift the daily cycle, e.g. in Alabama GMT 00:00 is 18:00 local.
+- [ ] **[AI]** Encode wind direction as sin/cos, because 359° and 1° are neighbours.
+- [ ] **[You]** Pick chronological split dates using 2023 + 2024. Keep all 24 target hours of an example in the same split. A plain 70/15/15 split of two years puts validation in roughly late May–mid Sep 2024 and test in mid Sep–Dec 2024; write down whether that's acceptable.
+- [ ] **[You]** Fit scaling on training data only.
+- [ ] **[AI]** Build windows: input hours t−47…t, targets t+1…t+24. Windows stay within the county series and must not span outages.
+- [ ] **[AI]** Evaluation helper in `src/evaluation/`: per-horizon MAE, RMSE, count; R²; AQI category accuracy.
 - [ ] **Milestone:** persistence forecast → 24-row validation table (horizon, count, MAE, RMSE) saved in `reports/tables/`.
-- [ ] Linear regression baseline on the same windows.
-- [ ] Random forest baseline on the same windows.
+- [ ] **[You]** Linear regression baseline on the same windows.
+- [ ] *(if time)* Random forest baseline on the same windows.
 
 ## Phase 3 — Recurrent models
 
-- [ ] Choose PyTorch or TensorFlow; uncomment it in `requirements.txt` and install.
-- [ ] Vanilla RNN
-- [ ] LSTM
-- [ ] GRU
-- [ ] Seq2seq LSTM
-- [ ] Walk-forward cross-validation for tuning; early stopping on validation loss.
+- [ ] **[You]** Choose PyTorch or TensorFlow; uncomment it in `requirements.txt` and install.
+- [ ] **[You]** Vanilla RNN
+- [ ] **[You]** LSTM
+- [ ] **[You]** GRU
+- [ ] **[You]** Early stopping on validation loss.
+- [ ] *(if time)* Seq2seq LSTM
+- [ ] *(future work)* Walk-forward cross-validation for tuning.
 
 ## Phase 4 — Evaluation and write-up
 
 - [ ] Evaluate every model once on the test period.
 - [ ] RMSE and MAE per horizon, R², AQI category accuracy.
 - [ ] Plots of error vs. horizon in `reports/figures/`.
-- [ ] Analyze where the models fail.
-- [ ] Final report and presentation.
+- [ ] Map of the chosen county and its monitors (for the slides).
+- [ ] **[You]** Analyze where the models fail.
+- [ ] **[You]** Final report and presentation. Disclose AI use.
 
 ## Optional extension
+- [ ] Train the same model on several counties at once (the proposal's "across stations" idea).
 - [ ] CNN–LSTM across many stations.

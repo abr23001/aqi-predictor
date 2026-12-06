@@ -72,7 +72,7 @@ Template, one entry per problem:
 ### 2026-12-05 — Why GMT? (It's not daylight saving)
 - Trying to: explain why I use GMT instead of local time.
 - What broke: my notebook said "GMT due to daylight savings", but EPA's `Time Local` is local *standard* time and never shifts for DST. Site 1-55-10's GMT dates also run from 2024-01-01 06:00 to 2025-01-01 05:00.
-- In my own words:
-- What I checked (ladder steps):
+- In my own words: usa has many time zones so using GMT centralizes time. 
+- What I checked (ladder steps): checked my math, 
 - Fix: GMT is still the right choice, because the 925 sites span 7 time zones and GMT puts them all on one clock. Files are split by *local* year, and Alabama is GMT−6, so local midnight on 1 Jan is 06:00 GMT. Calendar features (hour of day, weekday) should use local time.
-- What I learned:
+- What I learned: 366 days is 8784 hours

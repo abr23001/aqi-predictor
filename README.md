@@ -1,6 +1,18 @@
 # AQI Prediction using RNN
 
-Forecast the Air Quality Index for each of the next 24 hours from the past 48 hours of EPA pollutant and weather readings, comparing classical baselines with RNN, LSTM, GRU, and seq2seq models.
+Forecast the Air Quality Index of one US county for each of the next 24 hours from the past 48 hours of EPA pollutant and weather readings, comparing classical baselines with RNN, LSTM, GRU, and seq2seq models.
+
+## Changes since the proposal (2026-12-05)
+
+The proposal below is kept as presented. Changes, with reasons in [reports/working-report.md](reports/working-report.md):
+
+- **Forecast unit: one county**, not one site. Only 46–47 sites measure all six AQI pollutants, versus 65–67 counties (63 in both 2023 and 2024). Each pollutant's hourly county value is the max across the county's monitors (EPA's county convention). This is the proposal's "add observations from nearby stations" mitigation.
+- **Data: 2023 + 2024** (20 hourly files, 111 M rows, 0.87 GB zipped), so train, validation, and test cover more seasons.
+- **Target: an hourly AQI proxy.** EPA's official AQI uses multi-hour averages.
+- **Sprint scope** for the presentation on 2026-12-08:
+  - one chronological split with early stopping; walk-forward CV becomes future work;
+  - must-have models: persistence, linear regression, RNN, LSTM, GRU;
+  - random forest and seq2seq only if time allows.
 
 ## Start here
 
@@ -10,7 +22,8 @@ Forecast the Air Quality Index for each of the next 24 hours from the past 48 ho
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Step-by-step tasks with checkboxes |
 | [notes.md](notes.md) | Learning log + the "stuck ladder" to use when something breaks |
-| [CLAUDE.md](CLAUDE.md) | Rules for AI help: tutor, not coder |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI help: tutor, not coder (sprint mode until 2026-12-08) |
+| [reports/working-report.md](reports/working-report.md) | Every fact, number, and decision, for the final report |
 | [requirements.txt](requirements.txt) | Python packages |
 
 ## Setup
