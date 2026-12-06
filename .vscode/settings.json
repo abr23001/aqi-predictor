@@ -12,6 +12,6 @@
   // Turn off ghost-text inline suggestions from any extension
   "editor.inlineSuggest.enabled": false,
 
-  // Hide and disable VS Code's built-in AI features (Copilot chat, etc.)
-  "chat.disableAIFeatures": true
+  // Keep VS Code's built-in chat panel available (autocomplete stays off above)
+  "chat.disableAIFeatures": false
 }
