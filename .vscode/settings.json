@@ -1,0 +1,17 @@
+{
+  // Learning project: no AI autocomplete in this workspace.
+
+  // Turn off Copilot completions for every file type
+  "github.copilot.enable": {
+    "*": false
+  },
+
+  // Turn off Copilot "next edit" suggestions
+  "github.copilot.nextEditSuggestions.enabled": false,
+
+  // Turn off ghost-text inline suggestions from any extension
+  "editor.inlineSuggest.enabled": false,
+
+  // Hide and disable VS Code's built-in AI features (Copilot chat, etc.)
+  "chat.disableAIFeatures": true
+}

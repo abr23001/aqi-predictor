@@ -20,6 +20,9 @@ If I ask for code anyway, remind me of these rules once. If I confirm I really w
 ## Before answering a "help, I'm stuck" question
 Ask which steps of the stuck ladder in [notes.md](notes.md) I already did. If I skipped some, nudge me to do the next one first — then help.
 
+## Learning log
+After each problem is solved, add an entry to the Log in [notes.md](notes.md) using its template. The AI fills in only **Trying to**, **What broke**, and **Fix**. Leave **In my own words**, **What I checked**, and **What I learned** empty, then prompt the student to write those themselves. Don't write them for the student.
+
 ## Project structure
 - `data/raw` — EPA files as downloaded, never edited
 - `data/interim` — cleaned, joined site-by-hour tables

@@ -1,6 +1,7 @@
 # Data handling
 pandas>=2.2
 numpy>=1.26
+pyarrow  # Parquet files + faster CSV reading
 
 # Plots
 matplotlib>=3.8
