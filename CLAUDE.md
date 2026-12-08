@@ -20,7 +20,9 @@ If I ask for code anyway, remind me of these rules once. If I confirm I really w
 ## Sprint mode (2026-12-05 → presentation Tue 2026-12-08)
 Decided by the student because of the deadline; AI use is allowed by the course (disclose it in the report). Overrides "Not allowed" above until the presentation:
 - The AI writes the **plumbing**: loading, coverage counts, joins, cleaning, AQI function + tests, windowing, evaluation helpers (`src/data`, `src/features`, `src/evaluation`, `tests/`).
-- The student writes the **core**: split/scaling decisions, the recurrent models (LSTM/GRU/RNN) and training loop, interpreting results. The AI tutors there as before.
+- The student writes the **core**: split/scaling decisions, persistence, the evaluation metrics, linear regression, the recurrent models (LSTM/GRU/RNN) and training loop (PyTorch), interpreting results. The AI tutors there as before.
+- For the core, the AI provides **skeleton files**: function names, docstrings, expected shapes, `# TODO` where the core lines go, and a self-check. The student writes the TODO lines. Fallback: if the student has done all four stuck-ladder steps plus the AI's next-step hint and is still blocked, the AI writes that one piece and quizzes the student on it.
+- Deliverable: a slide deck (.pptx) for the online presentation on Tue 2026-12-08.
 - Every piece the AI writes: explain it briefly, then quiz the student on it. The student must be able to explain it in the presentation.
 - The student still makes the decisions (county rule, gap rule, AQI proxy, split dates); the AI lays out options with numbers.
 - Reduced scope: one pilot county (max across its monitors per pollutant and hour), hourly AQI proxy, one chronological split + early stopping (walk-forward CV as future work). Must-have models: persistence, linear regression, LSTM, GRU, vanilla RNN. Seq2seq and random forest only if time allows.

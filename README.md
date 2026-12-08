@@ -13,6 +13,26 @@ The proposal below is kept as presented. Changes, with reasons in [reports/worki
   - one chronological split with early stopping; walk-forward CV becomes future work;
   - must-have models: persistence, linear regression, RNN, LSTM, GRU;
   - random forest and seq2seq only if time allows.
+- **Split: whole quarters** instead of 70/15/15: train 2023-03-16 → 2024-06-30, validation Jul–Sep 2024, test Oct–Dec 2024.
+- **Each network is trained with 5 seeds** (0–4) and its metrics are averaged. A single run's score depends on its random starting weights.
+
+## Results (test, Oct–Dec 2024)
+
+Harris County, TX; 2,085 test windows; MAE in AQI points; RNN/LSTM/GRU = mean of 5 seeds (range in brackets).
+
+| Model | MAE at 24 h ahead |
+|---|---:|
+| Persistence | 12.21 |
+| Climatology | 9.99 |
+| Linear (ridge) | 9.15 |
+| Vanilla RNN | 9.38 (8.73–10.27) |
+| **LSTM** | **8.84** (8.73–9.18) |
+| GRU | 9.69 (9.02–10.49) |
+
+- Best per horizon: persistence at 1–3 h, GRU at 4–8 h, LSTM at 9–24 h.
+- LSTM beats ridge at 24 h in 4 of 5 seeds. In summer validation (Jul–Sep) all three networks beat ridge at 24 h (11.2–11.7 vs 12.5).
+- The hypothesis (recurrent models beat the baselines, more so at long horizons) is supported on average, narrowly at 24 h.
+- Full tables: [reports/tables/](reports/tables/); plots: [reports/figures/](reports/figures/); slides: `reports/presentation.pptx`.
 
 ## Start here
 
@@ -33,6 +53,22 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
+
+## How to reproduce
+
+Put the 20 EPA AirData hourly zips (2023 + 2024) in `data/raw/`, then run from the project root:
+
+```powershell
+python -m pytest tests -q              # AQI formula vs. EPA worked examples
+python src/data/extract_county.py      # Harris rows from the 20 zips -> data/interim/
+python src/data/build_county.py        # county-by-hour table
+python src/features/target.py          # hourly AQI proxy (target)
+python src/features/windows.py         # 48 -> 24 windows + split -> data/processed/windows.npz
+python src/models/run_all.py           # all models, 5 seeds each (~6 min on CPU) -> reports/tables, reports/figures
+```
+
+`run_all.py` options: `--only baselines`, `--models rnn,lstm,gru`, `--epochs N`, `--seeds 1` (quick run).
+The slide deck is rebuilt from the results CSVs with `node reports/deck/build_deck.js . reports/presentation.pptx` (needs `pptxgenjs`).
 
 ## Project structure
 

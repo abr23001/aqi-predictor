@@ -76,3 +76,27 @@ Template, one entry per problem:
 - What I checked (ladder steps): checked my math, 
 - Fix: GMT is still the right choice, because the 925 sites span 7 time zones and GMT puts them all on one clock. Files are split by *local* year, and Alabama is GMT−6, so local midnight on 1 Jan is 06:00 GMT. Calendar features (hour of day, weekday) should use local time.
 - What I learned: 366 days is 8784 hours
+
+### 2026-12-08 — Metrics per horizon (metrics.py)
+- Trying to: write MAE, RMSE, R² and category accuracy so each returns one number per forecast horizon, shape (24,).
+- What broke: RMSE squared the *average* error and collapsed all horizons into one number; R² returned a (2, 2) grid but still passed the self-check by luck (with only 2 rows, the per-cell values happened to equal the right answers); category accuracy called `category()` with two arrays, then returned nothing (`'NoneType'` error).
+- In my own words:
+- What I checked (ladder steps): 
+- Fix: square each error first, then `.mean(axis=0)`; for R², sum both `ss_res` and `ss_tot` down each column (`.sum(axis=0)`), subtracting the column *mean* inside `ss_tot`; call `category()` once per array, compare with `==`, reshape, `.mean(axis=0)`, and `return` it. Verified against scikit-learn on random data.
+- What I learned:
+
+### 2026-12-08 — Baselines (baselines.py)
+- Trying to: write persistence, climatology and ridge regression on the flattened 48 × 25 windows.
+- What broke: `TypeError: Expected an estimator instance (StandardScaler()), got estimator class instead`; then `predict_linear` passed the 3-D `X` instead of the flattened rows.
+- In my own words:
+- What I checked (ladder steps):
+- Fix: `StandardScaler()` with brackets builds an object (the class alone is only the blueprint); predict on `flat`, the same shape the model was fitted on. Climatology kept `y_train.mean(axis=0)`: one training mean per horizon (61.61–61.65), practically the same as one overall mean.
+- What I learned:
+
+### 2026-12-08 — Training loop and early stopping (train.py)
+- Trying to: scale the inputs, write the PyTorch training loop, measure the validation loss each epoch, and stop early.
+- What broke: `scale` returned `X.mean = 0, X.std = 1` (SyntaxError: it described the goal, not the operation); `np.where(std > 0, 1, 0)` replaced the stds with 1s and 0s; the validation block first tried `(X_val, y_val).item()` (a tuple), then copied the whole training loop, so it would have trained on the validation data; early stopping first never updated `best_loss`, then broke on the first bad epoch (patience 1).
+- In my own words:
+- What I checked (ladder steps):
+- Fix: `(X - mean) / std`; `np.where(std > 0, std, 1)`; validation = forward pass + `loss_fn(...).item()` only, no backward or step; `best_loss` and `bad_epochs = 0` on improvement, `break` only when `bad_epochs >= patience`. The self-check can't test early stopping (its loss improves every epoch), so check the epoch counts in the real run.
+- What I learned:

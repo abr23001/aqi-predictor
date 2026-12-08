@@ -28,6 +28,10 @@ POLLUTANTS = {88101: "pm25", 81102: "pm10", 44201: "o3", 42602: "no2", 42401: "s
 WEATHER = {62101: "temp", 62201: "rh", 61103: "wind_speed", 64101: "pressure"}
 WIND_DIR = 61104
 PM10_SITE = 1039
+# AQI averaging periods (EPA): (column, trailing window in hours, minimum valid hours).
+# NO2 and SO2 use 1-hour values, which are the hourly columns themselves.
+AVERAGING = {88101: ("pm25_24h", 24, 18), 81102: ("pm10_24h", 24, 18),
+             44201: ("o3_8h", 8, 6), 42101: ("co_8h", 8, 6)}
 
 MAX_FILL = 3                                    # hours
 STUCK = {"pollutant": 48, "weather": 24}        # same exact value this many hours in a row = stuck
@@ -70,15 +74,29 @@ def monitor_table(raw, param, hours):
 
 
 def county_pollutant(raw, param, hours, log):
-    """Clean each monitor, fill its short gaps, then take the max across monitors."""
+    """Clean each monitor, fill its short gaps, then take the max across monitors.
+
+    Returns the hourly county series and the cleaned (not yet filled) per-monitor table,
+    which the rolling averages for the AQI target are computed from.
+    """
     wide = monitor_table(raw, param, hours)
     before = wide.count().sum()
     wide = wide.apply(drop_stuck, min_run=STUCK["pollutant"], keep_zeros=True)
     stuck = before - wide.count().sum()
     spikes = find_spikes(wide, SPIKE_FLOOR[param])
-    wide = wide.mask(spikes).apply(fill_short_gaps)
+    cleaned = wide.mask(spikes)
     log.append((POLLUTANTS[param], wide.shape[1], stuck, int(spikes.to_numpy().sum())))
-    return fill_short_gaps(wide.max(axis=1))
+    return fill_short_gaps(cleaned.apply(fill_short_gaps).max(axis=1)), cleaned
+
+
+def county_rolling_max(cleaned, hours, min_hours):
+    """EPA order ("max of means"): average EACH monitor over the trailing window, then take the max.
+
+    A monitor's average counts only if it has >= min_hours valid readings in the window
+    (EPA's 75 % rule: 18 of 24 h for PM, 6 of 8 h for O3 and CO). Uses raw cleaned values,
+    not the interpolated ones, like EPA.
+    """
+    return cleaned.rolling(hours, min_periods=min_hours).mean().max(axis=1)
 
 
 def county_weather(raw, param, hours, log):
@@ -116,12 +134,16 @@ def main():
     log = []
     table = pd.DataFrame(index=hours)
     for param, name in POLLUTANTS.items():
-        table[name] = county_pollutant(raw, param, hours, log)
+        table[name], cleaned = county_pollutant(raw, param, hours, log)
+        if param in AVERAGING:  # averaged concentrations for the AQI target (ROADMAP 1.4)
+            column, window, min_hours = AVERAGING[param]
+            table[column] = county_rolling_max(cleaned, window, min_hours)
     for param, name in WEATHER.items():
         table[name] = county_weather(raw, param, hours, log)
     table["wind_sin"], table["wind_cos"], table["wind_dir"] = county_wind_direction(raw, hours)
 
-    variables = list(table.columns)
+    averaged = [column for column, _, _ in AVERAGING.values()]
+    variables = [c for c in table.columns if c not in averaged]  # hourly model inputs
     table["complete"] = table[variables].notna().all(axis=1)
     table.insert(0, "time_gmt", pd.to_datetime(table.index, unit="h"))
     table.insert(1, "time_local", table["time_gmt"] + pd.Timedelta(hours=UTC_OFFSET))

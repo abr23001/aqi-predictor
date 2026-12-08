@@ -3,7 +3,7 @@
 Source material for the final report: every fact, number, decision, and caveat, in the order the work was done.
 All numbers below were re-checked against the raw files on 2026-12-05.
 
-Status: Phase 1.1 done; Phase 1.2 in progress. **Forecast unit changed from one site to one county** (section 3.0).
+Status (2026-12-08): Phases 1–3 done; models trained and evaluated (sections 3.13–3.14); slide deck at `reports/presentation.pptx`. **Forecast unit changed from one site to one county** (section 3.0).
 
 AI use (disclose in the report): from 2026-12-05, sprint mode. The AI writes data plumbing (loading, coverage, joins, AQI function, windowing, evaluation helpers); the student writes the recurrent models and makes the design decisions. See CLAUDE.md.
 
@@ -562,7 +562,160 @@ Three options were evaluated by three independent agents with an identical proto
 - **(a)** Wrong averaging period for 6 of 7 table columns; +41 bias; spiky (one hour at 955).
 - **(c)** What AirNow and apps display hourly, so it matches the map idea. But the O3 NowCast (a PLS-regression replica) can't be verified against any official number, needs a 335-hour warm-up, and the daily values run +25 above the official AQI.
 
+### 3.11 The target, built and verified (2026-12-06)
+
+**Code:**
+- `src/features/aqi.py`: sub-index (clip → truncate → Equation 1 → round half up), overall AQI, category.
+- `tests/test_aqi.py`: 30 tests pass (EPA worked examples, every boundary, negatives, NaN, > 500).
+- `src/data/build_county.py`: per-monitor trailing averages, then the county max → `pm25_24h`, `pm10_24h`, `o3_8h`, `co_8h`.
+- `src/features/target.py` → `data/interim/county_48_201_aqi.parquet`.
+
+**Target:** 15,755 hours.
+- Mean 61.8, std 19.1, range 14–205.
+- Missing in 38 hours: the 24-h warm-up (2023-03-16/17) and Hurricane Beryl (2024-07-08/09, 21 h).
+- Categories: Good 16.1 %, Moderate 80.2 %, USG 2.9 %, Unhealthy 0.7 %.
+- Dominant pollutant: PM2.5 90.4 %, O3 9.4 %, NO2 0.2 %. Ties go to PM2.5 (104 of 105 tied hours).
+
+**Independent verification:**
+- A separate exact-fraction implementation agrees on ~95k grid points and on all 15,755 rows. The truncation epsilon matters: without it, 1,289 sub-indices would be off by one because of floating-point noise.
+- Rolling windows are confirmed trailing: shifting them ±1 h drops agreement from 100 % to 2 %.
+
+**Match with EPA's official daily AQI for Harris** (655 days; daily PM2.5 = 24-h value at 23:00 local; daily O3 = max of 8-h windows starting 07–23 local):
+
+| Days defined by | Days | MAE | Bias | Exact | Same category |
+|---|---:|---:|---:|---:|---:|
+| PM2.5 | 416 | 0.74 | −0.70 | 81 % | 98 % |
+| Ozone | 205 | 0.07 | −0.04 | 99 % | 100 % |
+| PM10 | 26 | 7.6 | −7.6 | 8 % | 96 % |
+| **All** | **655** | **0.79** | **−0.76** | **84 %** | **99 %** |
+
+- Our defining pollutant matches EPA's on 95 % of days.
+- The PM10 shortfall is by design: we use only site 1039.
+- The small PM2.5 shortfall comes from the 12 removed spikes. EPA keeps those readings. E.g. 2024-05-22: ours 73, official 94 (site 46 read 318 µg/m³ for one hour).
+
+**Known small limitations:**
+- The averages start at the table start, so the first 17 h of the PM2.5 average and 5 h of O3 are lost.
+- 8-h O3 above 0.200 ppm continues the last table row; Harris maximum is 0.111.
+- SO2 ≥ 305 ppb is capped at 200, because the 24-h SO2 rule isn't implemented; Harris maximum is 26.8.
+
+### 3.12 Ready for modelling: numbers for Phase 2–3 (review 2026-12-06)
+
+**Proposed split** (local dates; an example's whole 72-h window must lie in one split):
+
+| Split | Dates | Hours | Valid windows |
+|---|---|---:|---:|
+| Train | 2023-03-16 → 2024-06-30 | 11,339 | 10,948 |
+| Validation | 2024-07-01 → 2024-09-30 | 2,208 | 1,998 |
+| Test | 2024-10-01 → 2024-12-31 | 2,208 | 2,085 |
+
+- A plain 70/15/15 split would put the boundaries at 2024-06-18 and 2024-09-24.
+- Validation is summer (ozone, Saharan dust, Beryl) and the hardest period: persistence MAE at h12 is 15.3, against 9.3 on test.
+- Test is Q4, almost entirely PM2.5-driven.
+
+**Candidate inputs (25):**
+- 12 hourly columns: pm25, pm10, o3, no2, so2, co, temp, rh, wind_speed, pressure, wind_sin, wind_cos.
+- 6 calendar columns: sin/cos of local hour, day of week, day of year.
+- Past `aqi` and the 6 sub-indices.
+
+Leave out `hour`, `wind_dir`, `aqi_category`, `dominant` and `complete`. No leaks were found.
+
+Ridge ablation (validation MAE at h1 / h24):
+
+| Inputs | h1 | h24 |
+|---|---:|---:|
+| Without past AQI | 7.79 | 12.23 |
+| With past AQI | 2.47 | 12.03 |
+
+**Baselines to beat** (test, MAE at h1 / h6 / h12 / h24):
+
+| Model | h1 | h6 | h12 | h24 |
+|---|---:|---:|---:|---:|
+| Persistence | 1.36 | 6.29 | 9.28 | 12.21 |
+| Same hour yesterday | 12.24 | 12.27 | 12.35 | 12.21 |
+| Climatology (train mean) | 10.06 | 10.06 | 10.06 | 10.06 |
+| Ridge on flattened windows | 2.18 | 5.12 | 6.73 | 9.18 |
+
+- Ridge R² at h24: 0.14.
+- Realistic LSTM target at h24: MAE ~8.5–9.5.
+
+**Category accuracy pitfall:**
+- Always guessing "Moderate" scores 82.7 % on test (77 % on validation).
+- Persistence scores 74 % at h24; ridge scores 68 %, because 35 % of test targets lie at 45–55, right at the Good/Moderate edge.
+- So report the majority-class number next to every model, plus balanced accuracy or a confusion matrix.
+
+**PyTorch (CPU, 14 threads):**
+- The train tensor is about 53 MB (10,948 × 48 × 25).
+- Estimate: ~3–8 s per epoch for a 1-layer LSTM with hidden 64, so ~2–5 min per model.
+- Suggested settings: hidden 64, 1 layer; Adam, lr 1e-3; batch 128; ≤ 100 epochs, patience 10; keep the best validation checkpoint; clip gradients at 1.0; MSE loss; fixed seed.
+- Use a StandardScaler per feature, fitted on train only, and scale the target too.
+- Optional: predict the change aqi(t+h) − aqi(t). Test h1 MAE improves from 2.18 to 1.49.
+
 ---
+
+### 3.13 Baseline results (student's code, run 2026-12-08)
+
+`python src/models/run_all.py --only baselines` with the student's `metrics.py` and `baselines.py`. Test set = 2,085 windows (Oct–Dec 2024); tables in `reports/tables/results_*.csv`.
+
+| Test MAE (AQI points) | 1 h | 6 h | 12 h | 24 h |
+|---|---|---|---|---|
+| Persistence | 1.364 | 6.293 | 9.282 | 12.211 |
+| Climatology (per-horizon training mean) | 10.063 | 10.051 | 10.077 | 9.992 |
+| Ridge (alpha 1, 1,200 flattened inputs) | 1.498 | 5.403 | 6.831 | 9.150 |
+
+- "Always Moderate" category accuracy: 82.9 % on test, 77.3 % on validation. At 24 h, persistence (74.1 %) and ridge (70.0 %) score *below* it: category accuracy alone would rank a constant guess first.
+- Persistence beats ridge only at 1 h; ridge wins from 6 h on.
+- Climatology uses one training mean per horizon (`axis=0`, student's choice); the 24 means span 61.61–61.65, so it matches the single-mean version to within 0.01.
+
+### 3.14 Recurrent model results (student's code, 5 seeds, run 2026-12-08)
+
+`python src/models/run_all.py` with the student's `metrics.py`, `baselines.py`, `rnn.py` and `train.py` (`run_all.py` itself is AI-written plumbing). Tables: `reports/tables/results_test.csv`, `results_val.csv`, `results_seeds_test.csv`.
+
+**Setup:**
+- PyTorch. One class `Forecaster` (`src/models/rnn.py`) for `nn.RNN`, `nn.LSTM` and `nn.GRU`.
+- 64 hidden units, 1 layer; a linear head on the last hidden state gives the 24 outputs.
+- Adam, lr 1e-3, batch 128; MSE loss on standardised inputs and target (scaler fitted on train only); gradient clipping at 1.0.
+- Early stopping: patience 10 on validation loss, max 100 epochs; best weights restored. Epochs used: RNN 13–19, LSTM 12–14, GRU 13–21.
+- Each network trained 5 times, seeds 0–4, with `torch.manual_seed(seed)` set **before** the model is built. Recurrent metrics = average of the 5 runs' metrics.
+
+**Why 5 seeds:**
+- The first full run set the seed only inside training, not before building the first model. So the RNN's starting weights differed between processes (verified: two fresh processes gave different initial weights).
+- One RNN run gave 24-h test MAE 9.49, another 8.84. The LSTM, built after a seed, gave 11.38 in that run but 8.73–9.18 across the seeded runs.
+- Lesson: one run can't decide a 0.3-point comparison.
+
+| Test MAE (AQI points) | 1 h | 6 h | 12 h | 24 h |
+|---|---|---|---|---|
+| Persistence | 1.364 | 6.293 | 9.282 | 12.211 |
+| Climatology | 10.063 | 10.051 | 10.077 | 9.992 |
+| Ridge | 1.498 | 5.403 | 6.831 | 9.150 |
+| RNN (mean of 5 seeds) | 3.157 | 5.607 | 6.890 | 9.384 |
+| LSTM (mean of 5 seeds) | 4.043 | 5.187 | 6.423 | **8.835** |
+| GRU (mean of 5 seeds) | 3.166 | 4.961 | 6.699 | 9.689 |
+
+| 24-h test MAE | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Beats ridge (9.150) |
+|---|---:|---:|---:|---:|---:|---|
+| RNN | 10.27 | 9.55 | 9.09 | 8.73 | 9.28 | 2 of 5 (seeds 2, 3) |
+| LSTM | 8.78 | 8.75 | 8.73 | 8.73 | 9.18 | 4 of 5 |
+| GRU | 9.03 | 9.62 | 10.49 | 9.83 | 9.49 | 1 of 5 (seed 0) |
+
+- Best model per test horizon (by mean MAE): persistence at 1–3 h, GRU at 4–8 h, LSTM at 9–24 h.
+
+| Test, 24 h | R² | Category accuracy |
+|---|---:|---:|
+| Persistence | −0.604 | 74.1 % |
+| Ridge | 0.121 | 70.0 % |
+| RNN | 0.068 | 68.9 % |
+| LSTM | 0.137 | 70.6 % |
+| GRU | 0.028 | 65.6 % |
+| "Always Moderate" | — | 82.9 % (validation 77.3 %) |
+
+**Validation** (Jul–Sep 2024, summer), MAE at 24 h: RNN 11.21, LSTM 11.65, GRU 11.66, ridge 12.50, persistence 12.48, climatology 13.88.
+- All three networks beat ridge in summer, by 7–10 %. On the autumn test quarter the margin is 3 % (LSTM vs ridge).
+
+**Interpretation:**
+- The proposal's hypothesis (LSTM/GRU beat the baselines, more so at long horizons) is supported on average, but narrowly at 24 h: LSTM 8.84 vs ridge 9.15 (3.4 % lower), within the seed spread.
+- Gains over persistence grow with horizon: at 24 h the LSTM is 28 % below persistence.
+- Short horizons are easy for every model, because the 24-h/8-h averages in the target overlap the inputs (section 3.10).
+- Ridge is a strong baseline, consistent with Zeng et al. (AAAI 2023), who found a one-layer linear model beat transformer forecasters.
 
 ## 4. Decisions log
 
@@ -580,6 +733,7 @@ Three options were evaluated by three independent agents with an identical proto
 | 2026-12-05 | Pilot county: Harris, TX (Houston) | Rule: all 6 + weather ≥ 95 % jointly in both years; largest city in its state; most sites (section 3.5) |
 | 2026-12-06 | 1.3 rules: max; PM10 from site 1039 only, start 2023-03-16; per-monitor cleaning and ≤ 3 h fill; negatives kept; spike rule | Four validation reviews (sections 3.7–3.8) |
 | 2026-12-06 | AQI target: rolling averages per EPA averaging period, max-of-means | Matches official daily AQI within ~1 point; 3 options compared (section 3.10) |
+| 2026-12-08 | Train each recurrent model with 5 seeds (0–4), seed set before building the model; report the average and the range | Decided by the student after the seeding bug was found: one run's result depended on unseeded starting weights; one run can't decide a 0.3-point comparison (section 3.14) |
 
 ## 5. Open questions (decide later)
 
@@ -589,6 +743,10 @@ Three options were evaluated by three independent agents with an identical proto
 - AQI target: true EPA averaging / NowCast vs. the slides' hourly proxy. If proxy, call it an "hourly AQI proxy". Use the 2024 PM2.5 breakpoints (Good ends at 9.0). (1.4)
 - Missing pollutants in an hour: how is the max computed? (1.4)
 - Split dates: a plain 70/15/15 over 2023–2024 puts validation in ~late May–mid Sep 2024 and test in ~mid Sep–Dec 2024. Is that acceptable? (Phase 2)
+- Future work: walk-forward validation over all seasons (validation here is summer only, test autumn only).
+- Future work: regularisation and tuning of the networks (dropout, weight decay, hidden size).
+- Future work: a per-hour-of-day climatology baseline.
+- Future work: use all 48 hidden states instead of only the last.
 
 ## 6. References
 
@@ -597,3 +755,4 @@ Three options were evaluated by three independent agents with an identical proto
 - EPA PM2.5 Data Advisory, 26 Aug 2024 (method codes 236/238 → 636/638)
 - AQS qualifier codes: https://aqs.epa.gov/aqsweb/documents/codetables/qualifiers.html
 - EPA AQI Technical Assistance Document, EPA-403/B-26-003 (May 2026; breakpoints identical to the 2024 edition EPA-454/B-24-002). Full tables, rules, NowCast, and test cases: [aqi-reference.md](aqi-reference.md)
+- Zeng, A., Chen, M., Zhang, L., Xu, Q. "Are Transformers Effective for Time Series Forecasting?" AAAI 2023. A one-layer linear model (DLinear) beat several transformer forecasters on standard long-horizon benchmarks: context for ridge regression being a strong baseline here (section 3.14).

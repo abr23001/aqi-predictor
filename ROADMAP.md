@@ -12,8 +12,8 @@ Facts, numbers, and decisions go into [reports/working-report.md](reports/workin
 |---|---|
 | Sat 12-05 | 1.1 done; all 20 files downloaded and verified; forecast unit = one county |
 | Sun 12-06 | 1.2 → 1.4: pick the county, build the county-by-hour table, AQI target; Phase 2: windows + persistence baseline |
-| Mon 12-07 | Linear regression; RNN, LSTM, GRU; evaluation table + plots; slides |
-| Tue 12-08 | Presentation |
+| Mon 12-07 | Windows + skeleton files [AI] → you fill the TODOs (persistence, metrics, linear, RNN/LSTM/GRU, training loop) → results table + plots → slide deck (.pptx). **Status:** done; the final run and the deck moved to Tue. |
+| Tue 12-08 | Full run with 5 seeds per network; results tables + plots; deck draft generated from the results CSVs. Left: you review the deck → presentation. |
 
 **Scope cuts (decided 2026-12-05):** one county instead of one site; hourly AQI proxy; one chronological split + early stopping (walk-forward CV → future work). Must-have models: persistence, linear regression, vanilla RNN, LSTM, GRU. Only if time allows: random forest, seq2seq, multi-county training.
 
@@ -74,39 +74,40 @@ Final rules: [working report 3.8](reports/working-report.md). Validated by four 
 - [x] **[AI]** Reference sheet [reports/aqi-reference.md](reports/aqi-reference.md): EPA TAD breakpoints (May 2026 edition, same values as 2024), averaging periods, truncation, NowCast.
 - [x] **[You]** Decide the target: **(b) rolling averages** per EPA averaging period (24 h PM, 8 h O3/CO, 1 h NO2/SO2), **per monitor first, then county max**. It's an "hourly AQI proxy". 2024 PM2.5 breakpoints. Compared against raw hourly and NowCast in working report 3.10.
 - [x] **[You]** Missing-pollutant rule: use the pollutants available if PM2.5 and O3 are both present, otherwise the hour is missing.
-- [ ] **[AI]** AQI function in `src/features/aqi.py`.
-- [ ] **[AI]** Tests in `tests/` against EPA's worked examples.
+- [x] **[AI]** AQI function in `src/features/aqi.py`; target in `src/features/target.py` (matches EPA's official daily AQI within 0.8 points, working report 3.11).
+- [x] **[AI]** Tests in `tests/test_aqi.py` against EPA's worked examples (30 pass).
 
-## Phase 2 — Windows, split, and the first baseline
+## Phase 2 — Windows, split, and the baselines
 
-- [ ] **[AI]** Calendar features (hour, weekday, season) from **local** time. GMT hours would shift the daily cycle, e.g. in Alabama GMT 00:00 is 18:00 local.
-- [ ] **[AI]** Encode wind direction as sin/cos, because 359° and 1° are neighbours.
-- [ ] **[You]** Pick chronological split dates using 2023 + 2024. Keep all 24 target hours of an example in the same split. A plain 70/15/15 split of two years puts validation in roughly late May–mid Sep 2024 and test in mid Sep–Dec 2024; write down whether that's acceptable.
-- [ ] **[You]** Fit scaling on training data only.
-- [ ] **[AI]** Build windows: input hours t−47…t, targets t+1…t+24. Windows stay within the county series and must not span outages.
-- [ ] **[AI]** Evaluation helper in `src/evaluation/`: per-horizon MAE, RMSE, count; R²; AQI category accuracy.
-- [ ] **Milestone:** persistence forecast → 24-row validation table (horizon, count, MAE, RMSE) saved in `reports/tables/`.
-- [ ] **[You]** Linear regression baseline on the same windows.
+**[You] = skeleton file:** the AI writes function names, docstrings, shapes and a self-check (`python <file>` prints OK); you write the lines marked `# TODO`.
+
+- [x] **[You]** Split dates (2026-12-07): **quarterly**. Train 2023-03-16 → 2024-06-30, validation 2024-07-01 → 2024-09-30, test 2024-10-01 → 2024-12-31 (local dates). An example's whole 72-hour window stays inside one split.
+- [x] **[AI]** `src/features/windows.py`: calendar sin/cos from **local** time, 25 input features, windows (inputs t−47…t, targets t+1…t+24), split → `data/processed/windows.npz`.
+- [x] **[You]** `src/evaluation/metrics.py`: MAE, RMSE, R² per horizon; AQI category accuracy.
+- [x] **[You]** `src/models/baselines.py`: persistence, climatology, linear regression (ridge on flattened windows).
+- [x] **[You]** Scaling in `src/models/train.py`: fit on training data only.
+- [x] **Milestone:** persistence and ridge results tables in `reports/tables/` (via `src/models/run_all.py`).
 - [ ] *(if time)* Random forest baseline on the same windows.
 
-## Phase 3 — Recurrent models
+## Phase 3 — Recurrent models (PyTorch)
 
-- [ ] **[You]** Choose PyTorch or TensorFlow; uncomment it in `requirements.txt` and install.
-- [ ] **[You]** Vanilla RNN
-- [ ] **[You]** LSTM
-- [ ] **[You]** GRU
-- [ ] **[You]** Early stopping on validation loss.
+- [x] **[You]** Framework: **PyTorch** (installed, CPU).
+- [x] **[You]** `src/models/rnn.py`: one model class for RNN / LSTM / GRU (recurrent layer + linear head → 24 outputs).
+- [x] **[You]** `src/models/train.py`: training loop, validation loss, early stopping (patience 10), keep the best weights; gradient clipping.
+- [x] **[AI]** `src/models/run_all.py`: trains RNN, LSTM, GRU; evaluates every model on the same test windows; writes tables and plots.
+- [x] **Decision (2026-12-08): 5 seeds per network** (seeds 0–4), metrics averaged over seeds. One run's score depends on its random starting weights: the 24 h test MAE varies by seed (RNN 8.73–10.27, LSTM 8.73–9.18, GRU 9.02–10.49). `torch.manual_seed(seed)` is called *before* the model is built, so each run repeats. Full run ≈ 6 min on CPU; `--seeds 1` for a quick one.
 - [ ] *(if time)* Seq2seq LSTM
 - [ ] *(future work)* Walk-forward cross-validation for tuning.
 
-## Phase 4 — Evaluation and write-up
+## Phase 4 — Evaluation and slides
 
-- [ ] Evaluate every model once on the test period.
-- [ ] RMSE and MAE per horizon, R², AQI category accuracy.
-- [ ] Plots of error vs. horizon in `reports/figures/`.
+- [x] Evaluate every model once on the test period (`run_all.py`).
+- [x] RMSE and MAE per horizon, R², AQI category accuracy next to the majority-class number ("always Moderate").
+- [x] Plot of error vs. horizon in `reports/figures/` (`mae_by_horizon.png`, plus `training_curves.png`).
 - [ ] Map of the chosen county and its monitors (for the slides).
 - [ ] **[You]** Analyze where the models fail.
-- [ ] **[You]** Final report and presentation. Disclose AI use.
+- [x] **[AI draft]** Slide deck `reports/presentation.pptx`, generated from the results CSVs by `reports/deck/build_deck.js` (pptxgenjs).
+- [ ] **[You review]** Read every slide, check the numbers, disclose AI use.
 
 ## Optional extension
 - [ ] Train the same model on several counties at once (the proposal's "across stations" idea).
