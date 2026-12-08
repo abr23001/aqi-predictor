@@ -62,9 +62,9 @@ One slide per section. **Bold** = the number to say out loud.
 - Brackets show the range over the 5 seeds: the LSTM's is narrow (**8.7–9.2**).
 - Category accuracy: compare with the **83 %** you get by always guessing Moderate.
 
-## 12 · Recurrent models win in both seasons
+## 12 · A recurrent model wins in both seasons
 - Summer (validation): RNN **11.2** vs ridge **12.5**, about **10 % lower**.
-- Autumn (test): LSTM **8.8** vs ridge **9.1**, about **3 % lower**.
+- Autumn (test): LSTM **8.8** vs ridge **9.1**, about **3 % lower**. In autumn only the LSTM beats ridge on average (RNN 9.4, GRU 9.7).
 - The networks gain most in summer, with its ozone episodes.
 - Caveat: early stopping used the summer quarter, so summer isn't fully independent; walk-forward validation over all seasons is the proper next step.
 
@@ -81,7 +81,7 @@ One slide per section. **Bold** = the number to say out loud.
 
 ## 15 · Conclusions
 - **Hypothesis supported, narrowly:** at 24 h the LSTM averages **8.84** vs ridge **9.15** (3 % lower) and beats it in **4 of 5** training runs.
-- Learned models beat persistence from 4 h ahead; at 24 h the best cuts error by **28 %**.
+- The best learned model beats persistence from 4 h ahead; at 24 h the LSTM cuts persistence's error by **28 %**.
 - **The seed matters:** the RNN's 24-h error ranged **8.7–10.3** across 5 runs, more than its gap to ridge. My first single run made the RNN look like it beat ridge; one run can't settle a 0.3-point difference.
 - Ridge is a strong baseline. Zeng et al. (AAAI 2023) found a one-layer linear model beat transformer forecasters.
 - Next: walk-forward validation, tuning, every county for an AQI map, NowCast target.
